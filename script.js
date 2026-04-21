@@ -197,11 +197,14 @@ if (contactForm) {
         e.preventDefault();
         
         // Obtener los valores del formulario
+        const phoneInput = document.getElementById('telefono');
+        const formattedPhone = getFormattedPhoneNumber();
+        
         const formData = {
             nombre: document.getElementById('nombre').value,
             apellido: document.getElementById('apellido').value,
             correo: document.getElementById('correo').value,
-            telefono: document.getElementById('telefono').value
+            telefono: formattedPhone
         };
         
         // Crear mensaje para WhatsApp
@@ -219,6 +222,11 @@ Me gustaría recibir más información sobre los proyectos de TerraSegura.`;
         
         // Limpiar formulario
         contactForm.reset();
+        
+        // Limpiar validación
+        if (phoneInput) {
+            phoneInput.classList.remove('phone-valid', 'phone-invalid');
+        }
         
         // Mensaje de confirmación (opcional)
         alert('¡Gracias! Serás redirigido a WhatsApp para continuar la conversación.');
@@ -278,7 +286,151 @@ document.addEventListener('DOMContentLoaded', () => {
     
     // Actualizar navegación al cargar
     updateActiveNav();
+    
+    // Inicializar validación de teléfono
+    initPhoneValidation();
 });
+
+// ================================================
+// Validación de Números Telefónicos con libphonenumber-js
+// ================================================
+function initPhoneValidation() {
+    const phoneInput = document.getElementById('telefono');
+    const phoneContainer = phoneInput?.parentElement;
+    
+    if (!phoneInput) return;
+    
+    // Crear elementos para feedback visual
+    const feedbackElement = document.createElement('div');
+    feedbackElement.className = 'phone-feedback';
+    feedbackElement.style.marginTop = '5px';
+    feedbackElement.style.fontSize = '12px';
+    feedbackElement.style.minHeight = '16px';
+    phoneContainer.appendChild(feedbackElement);
+    
+    // Agregar estilos dinámicos si no existen
+    if (!document.querySelector('style[data-phone-validation]')) {
+        const style = document.createElement('style');
+        style.setAttribute('data-phone-validation', 'true');
+        style.textContent = `
+            .form-input.phone-valid {
+                border-color: #4CAF50 !important;
+                background-color: #f1f8f6;
+            }
+            
+            .form-input.phone-invalid {
+                border-color: #f44336 !important;
+                background-color: #fef5f5;
+            }
+            
+            .phone-feedback {
+                display: block;
+            }
+            
+            .phone-feedback.valid {
+                color: #4CAF50;
+            }
+            
+            .phone-feedback.invalid {
+                color: #f44336;
+            }
+            
+            .phone-feedback.info {
+                color: #666;
+            }
+        `;
+        document.head.appendChild(style);
+    }
+    
+    // Formateo y validación en tiempo real
+    phoneInput.addEventListener('input', (e) => {
+        let value = e.target.value;
+        
+        // Remover caracteres especiales excepto + y espacios
+        value = value.replace(/[^\d+\s]/g, '');
+        
+        // Si empieza con 9 y tiene más de 9 dígitos (formato local chileno)
+        if (value.startsWith('9') && value.length > 9) {
+            value = '+56' + value;
+        } else if (value.startsWith('2') && value.length > 8) {
+            // Para números de teléfono fijo
+            value = '+56' + value;
+        } else if (!value.startsWith('+')) {
+            // Si no tiene +, agregar +56 si parece ser chileno
+            if (/^[2-9]/.test(value)) {
+                value = '+56' + value;
+            }
+        }
+        
+        e.target.value = value;
+        
+        // Validar usando libphonenumber-js
+        try {
+            const { default: parsePhoneNumber } = window.libphonenumber;
+            
+            if (value && value.trim()) {
+                const phoneNumber = parsePhoneNumber(value, 'CL');
+                
+                if (phoneNumber) {
+                    if (phoneNumber.isValid()) {
+                        phoneInput.classList.remove('phone-invalid');
+                        phoneInput.classList.add('phone-valid');
+                        feedbackElement.classList.remove('invalid', 'info');
+                        feedbackElement.classList.add('valid');
+                        feedbackElement.textContent = `✓ Teléfono válido: ${phoneNumber.formatInternational()}`;
+                    } else {
+                        phoneInput.classList.remove('phone-valid');
+                        phoneInput.classList.add('phone-invalid');
+                        feedbackElement.classList.remove('valid', 'info');
+                        feedbackElement.classList.add('invalid');
+                        feedbackElement.textContent = '✗ Número de teléfono inválido';
+                    }
+                } else {
+                    phoneInput.classList.remove('phone-valid');
+                    phoneInput.classList.add('phone-invalid');
+                    feedbackElement.classList.remove('valid', 'info');
+                    feedbackElement.classList.add('invalid');
+                    feedbackElement.textContent = '✗ Formato no reconocido';
+                }
+            } else {
+                phoneInput.classList.remove('phone-valid', 'phone-invalid');
+                feedbackElement.textContent = '';
+            }
+        } catch (error) {
+            console.log('Error al validar número:', error.message);
+        }
+    });
+    
+    // Agregar ayuda al hacer focus
+    phoneInput.addEventListener('focus', () => {
+        feedbackElement.classList.add('info');
+        feedbackElement.textContent = 'Ej: +56 9 1234 5678 o 912345678';
+    });
+    
+    // Limpiar mensaje al salir del campo
+    phoneInput.addEventListener('blur', () => {
+        if (!phoneInput.value) {
+            feedbackElement.textContent = '';
+            phoneInput.classList.remove('phone-valid', 'phone-invalid');
+        }
+    });
+}
+
+// Función auxiliar para obtener número formateado antes de enviar
+function getFormattedPhoneNumber() {
+    const phoneInput = document.getElementById('telefono');
+    if (!phoneInput) return phoneInput.value;
+    
+    try {
+        const { default: parsePhoneNumber } = window.libphonenumber;
+        const phoneNumber = parsePhoneNumber(phoneInput.value, 'CL');
+        return phoneNumber && phoneNumber.isValid() 
+            ? phoneNumber.formatInternational() 
+            : phoneInput.value;
+    } catch (error) {
+        return phoneInput.value;
+    }
+}
 
 // ================================================
 // Manejo de errores de imágenes
